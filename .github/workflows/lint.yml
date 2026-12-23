@@ -30,54 +30,58 @@ jobs:
       options: --user root
     steps:
       - name: Install dependencies
-        run: apk add --no-cache git make
+        run: apk add --no-cache git
 
       - name: Checkout the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@v10.2.0
         with:
           enable-cache: true
+
+      - name: Set up just
+        uses: extractions/setup-just@v4.0.0
+        with:
+          just-version: "1.58.0"
 
       # FIXME: for some reason the hash changes everyday for the same version
       - name: Refresh multidict hashes
         run: uv lock --upgrade-package multidict
 
-      - name: Install dependencies
-        run: make setup
-
       - name: Vet
-        run: make vet
-
-      - name: Test
-        run: make test
+        run: just vet
 
   manifest-sync:
     name: Manifest sync
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@v10.2.0
         with:
           enable-cache: true
 
+      - name: Set up just
+        uses: extractions/setup-just@v4.0.0
+        with:
+          just-version: "1.58.0"
+
       - name: Set up Biome
-        uses: biomejs/setup-biome@4c91541eaada48f67d7dbd7833600ce162b68f51 # v2.7.1
+        uses: biomejs/setup-biome@v2.7.1
         with:
           version: 2.5.0
 
       - name: Check manifest sync
         run: |
-          make manifest-sync
+          just manifest-sync
           if ! git diff --exit-code custom_components/proton_drive/manifest.json; then
-            echo "manifest.json is out of sync, run 'make manifest-sync' to fix"
+            echo "manifest.json is out of sync, run 'just manifest-sync' to fix"
             exit 1
           fi

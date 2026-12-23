@@ -1,99 +1,89 @@
-"""Stub the third-party/HA modules `proton_drive`'s package import chain needs, without installing them."""
+"""Fixtures wiring the integration to a real Home Assistant core, a scripted Proton CLI and scripted Proton HTTP."""
 
 from __future__ import annotations
 
-import sys
-import types
-from typing import Any
+import hashlib
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.proton_drive.cli import ProtonCLI
+from custom_components.proton_drive.const import CLI_CHECKSUMS, CONF_BACKUP_FOLDER, DOMAIN
+
+from .api_double import API
+from .cli_double import CLI
+from .double import Double
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterator
+
+    from homeassistant.core import HomeAssistant
+
+BINARY = b"proton-drive binary"
+BACKUP_FOLDER = "/my-files/HA Backups"
+EMAIL = "user@example.com"
 
 
-def _new_module(name: str) -> types.ModuleType:
-    module = types.ModuleType(name)
-    sys.modules[name] = module
-    return module
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(request: pytest.FixtureRequest) -> None:
+    request.getfixturevalue("enable_custom_integrations")
 
 
-def _install_fake_homeassistant() -> None:
-    if "homeassistant.loader" in sys.modules:
-        return
-
-    homeassistant = _new_module("homeassistant")
-
-    exceptions = _new_module("homeassistant.exceptions")
-    exceptions.ConfigEntryAuthFailed = type("ConfigEntryAuthFailed", (Exception,), {})
-    exceptions.ConfigEntryError = type("ConfigEntryError", (Exception,), {})
-    exceptions.ConfigEntryNotReady = type("ConfigEntryNotReady", (Exception,), {})
-
-    helpers = _new_module("homeassistant.helpers")
-    _new_module("homeassistant.helpers.instance_id")
-
-    async def async_get_integration(*_args: object, **_kwargs: object) -> Any:
-        msg = "stubbed for tests; ProtonCLI.create() is not exercised directly"
-        raise NotImplementedError(msg)
-
-    loader = _new_module("homeassistant.loader")
-    loader.async_get_integration = async_get_integration
-
-    components = _new_module("homeassistant.components")
-    backup = _new_module("homeassistant.components.backup")
-    backup.AgentBackup = type("AgentBackup", (), {})
-    backup.OnProgressCallback = object
-    backup_util = _new_module("homeassistant.components.backup.util")
-    backup_util.suggested_filename = lambda *_args, **_kwargs: ""
-
-    util = _new_module("homeassistant.util")
-    hass_dict = _new_module("homeassistant.util.hass_dict")
-
-    class HassKey:
-        """Stand-in for homeassistant.util.hass_dict.HassKey, just needs to be constructible."""
-
-        def __init__(self, name: str) -> None:
-            self.name = name
-
-    hass_dict.HassKey = HassKey
-
-    homeassistant.exceptions = exceptions
-    homeassistant.helpers = helpers
-    homeassistant.loader = loader
-    homeassistant.components = components
-    components.backup = backup
-    backup.util = backup_util
-    homeassistant.util = util
-    util.hass_dict = hass_dict
+@pytest.fixture(autouse=True)
+def fresh_auth_serialization(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ProtonCLI, "_ProtonCLI__critical", ProtonCLI._CriticalState())  # noqa: SLF001
 
 
-def _install_fake_aiohttp() -> None:
-    if "aiohttp" in sys.modules:
-        return
-
-    aiohttp = _new_module("aiohttp")
-
-    class ClientError(Exception):
-        """Stand-in for aiohttp.ClientError."""
-
-    class ClientResponseError(ClientError):
-        """Stand-in for aiohttp.ClientResponseError, keeping only the `.status` attribute cli.py reads."""
-
-        def __init__(
-            self,
-            request_info: object = None,
-            history: tuple[object, ...] = (),
-            *,
-            code: int | None = None,
-            status: int | None = None,
-            message: str = "",
-            headers: object = None,
-        ) -> None:
-            super().__init__(message)
-            self.request_info = request_info
-            self.history = history
-            self.status = status if status is not None else code
-            self.message = message
-            self.headers = headers
-
-    aiohttp.ClientError = ClientError
-    aiohttp.ClientResponseError = ClientResponseError
+@pytest.fixture(autouse=True)
+def double_checks() -> Generator[None]:
+    Double.reset()
+    yield
+    Double.ensure()
 
 
-_install_fake_homeassistant()
-_install_fake_aiohttp()
+@pytest.fixture
+def cli(hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[CLI]:
+    hass.config.config_dir = str(tmp_path / "config")
+    for key in CLI_CHECKSUMS:
+        monkeypatch.setitem(CLI_CHECKSUMS, key, hashlib.sha512(BINARY).hexdigest())
+    double = CLI(
+        binary=Path(hass.config.cache_path(DOMAIN, "proton-drive")),
+        xdg=Path(hass.config.cache_path(DOMAIN, "xdg")),
+        monkeypatch=monkeypatch,
+    )
+    yield double
+    assert double.unexpected == []
+
+
+@pytest.fixture
+def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[API]:
+    double = API.install(monkeypatch)
+    yield double
+    assert double.unexpected == []
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=EMAIL,
+        unique_id=DOMAIN,
+        data={CONF_BACKUP_FOLDER: BACKUP_FOLDER},
+    )
+    config_entry.add_to_hass(hass)
+    return config_entry
+
+
+@pytest.fixture
+async def loaded(hass: HomeAssistant, entry: MockConfigEntry, cli: CLI, api: API) -> MockConfigEntry:
+    cli.signed_in()
+    cli.installed(BINARY)
+    cli.starts()
+    api.knows_user(EMAIL)
+    cli.has(BACKUP_FOLDER)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.LOADED
+    return entry

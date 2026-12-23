@@ -4,26 +4,17 @@
 name = "ha-proton-drive"
 version = "0"
 requires-python = ">=3.14.2"
-dependencies = [
-  "aiofiles>=25.1.0",
-  "cachetools>=7.1.7",
-  "cachetools-async>=0.0.5",
-]
+dependencies = ["aiofiles>=25.1.0", "cachetools>=7.1.7", "cachetools-async>=0.0.5"]
 
 [dependency-groups]
-dev = [
-  "pytest>=9.1.1",
-  "pytest-asyncio>=1.4.0",
-  "ruff==0.16.4",
-  "tombi==1.4.1",
-  "ty==0.0.74",
-]
+dev = ["ruff==0.16.4", "tombi==1.4.1", "ty==0.0.74"]
 docker = ["aiohasupervisor==0.6.0"]
-hass = ["homeassistant==2026.4.0"]
+hass = ["homeassistant==2026.10.2"]
+test = ["pytest-homeassistant-custom-component==0.13.373"]
 
-[tool.pytest.ini_options]
-pythonpath = ["custom_components"]
+[tool.pytest]
 testpaths = ["tests"]
+verbosity_assertions = "2"
 asyncio_mode = "auto"
 
 [tool.ruff]
@@ -33,8 +24,8 @@ line-length = 120
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-  "ANN401",  # Dynamically typed expressions (typing.Any) are disallowed
-  "CPY001",  # Missing copyright notice at top of file
+  "ANN401", # Dynamically typed expressions (typing.Any) are disallowed
+  "CPY001", # Missing copyright notice at top of file
   # conflicting rules
   "D203",
   "D212",
@@ -48,15 +39,20 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/*.py" = ["T201"]
-"tests/*.py" = ["S101", "SLF001", "D103"]
-"tests/conftest.py" = ["PLR0913"]
+"tests/*.py" = ["S101", "D", "PLR2004"]
+"tests/double.py" = ["ALL"]
 
 [tool.setuptools]
 packages = ["custom_components"]
 
 [tool.ty.src]
 exclude = ["tests"]
+
+[[tool.ty.overrides]]
+include = ["custom_components/proton_drive/config_flow.py"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
 
 [tool.uv]
 package = false

@@ -14,32 +14,13 @@ Proton Drive integration for Home Assistant (compatible with HACS).
 
 ## Development
 
-Start the devcontainer with:
-
 ```bash
-make devcontainer-start
-```
-
-Then connect to the container in another terminal:
-
-```bash
-make devcontainer
-```
-
-You can then setup the dependencies using
-
-```bash
-make setup
-```
-
-then start running HA (accessible [locally](http://localhost:8123)) with the integration:
-
-```bash
-make dev
-```
-
-Finally you can lint the integration using:
-
-```bash
-make vet
+# run HA in dev mode, accessible at http://localhost:8123
+just dev
+# run tests & linters
+just vet
+# fix formatting issues
+just format
+# sync the manifest with pyproject
+just manifest-sync
 ```

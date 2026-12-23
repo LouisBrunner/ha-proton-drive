@@ -1,7 +1,18 @@
 # $schema:https://raw.githubusercontent.com/compose-spec/compose-go/master/schema/compose-spec.json
 services:
   devcontainer:
-    build: {}
+    build:
+      dockerfile_inline: |
+        FROM ghcr.io/home-assistant/homeassistant-base:2026.07.0
+        RUN apk add --no-cache just~1.48
+        COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+        RUN addgroup -S app && adduser -S -G app app
+        WORKDIR /project
+        RUN touch /.indocker
+        RUN mkdir -p /home/app/.cache/uv && chown -R app:app /home/app/.cache/uv
+        USER app
+        HEALTHCHECK CMD true
+        ENTRYPOINT ["sleep", "infinity"]
     volumes:
       - ~/.docker_bash_history:/root/.ash_history
       - ~/.docker_bash_history:/home/app/.ash_history
